@@ -184,6 +184,20 @@
  */
 #define TCP_SND_BUF             (2 * TCP_MSS)
 
+/**
+ * TCP_SYNMAXRTX: Maximum number of retransmissions of SYN segments
+ * (lwIP 1.4.1 default: 6).
+ * In lwIP 1.4.1 a SYN is retransmitted at a FIXED 3 s interval (no
+ * exponential backoff while in SYN_SENT, see tcp_slowtmr() in core/tcp.c),
+ * so a failed netconn_connect() blocks for about (TCP_SYNMAXRTX + 1) * 3 s:
+ *   6 -> ~21 s,   3 -> ~12 s.
+ * netconn has no connect timeout in 1.4.1, so this is the only way to bound
+ * it. 3 still tolerates two lost SYNs. Only affects connections this device
+ * opens (HTTP/HTTPS client); the Modbus TCP server (port 502) is passive and
+ * is not affected.
+ */
+#define TCP_SYNMAXRTX           3
+
 /*
    ------------------------------------
    ---------- Thread options ----------
