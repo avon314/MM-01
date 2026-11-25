@@ -26,6 +26,7 @@
 #include "application.h"
 #include "ext_eeprom.h"
 #include "app_eeprom.h"
+#include "tls_platform.h"
 
 
 
@@ -46,6 +47,7 @@
 *****************************************************************************/
 void main(void)
 {
+	mm_tls_capture_reset_noise();	/* HTTPS: SRAM content at reset, before anything uses the stack (tls_platform.c) */
 	sysclk_init();	/* ASF function to setup clocking. */
 	NVIC_SetPriorityGrouping(0);	/* Ensure all priority bits are assigned as preemption priority bits. */
 	board_init();	/* Atmel library function to setup for the evaluation kit being used. */

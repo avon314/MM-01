@@ -592,6 +592,7 @@
       <Value>../../ThirdParty/mbedtls-4.1.1/include</Value>
       <Value>../../ThirdParty/mbedtls-4.1.1/tf-psa-crypto/include</Value>
       <Value>../../ThirdParty/mbedtls-4.1.1/tf-psa-crypto/drivers/builtin/include</Value>
+      <Value>../src/Driver Files/Int Flash Files</Value>
     </ListValues>
   </armgcc.compiler.directories.IncludePaths>
   <armgcc.compiler.optimization.level>Optimize most (-O3)</armgcc.compiler.optimization.level>
@@ -842,6 +843,7 @@
       <Value>../../ThirdParty/mbedtls-4.1.1/include</Value>
       <Value>../../ThirdParty/mbedtls-4.1.1/tf-psa-crypto/include</Value>
       <Value>../../ThirdParty/mbedtls-4.1.1/tf-psa-crypto/drivers/builtin/include</Value>
+      <Value>../src/Driver Files/Int Flash Files</Value>
     </ListValues>
   </armgcc.compiler.directories.IncludePaths>
   <armgcc.compiler.optimization.level>Optimize (-O1)</armgcc.compiler.optimization.level>
@@ -984,6 +986,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Folder Include="src\config\mbedtls" />
+    <Folder Include="src\Driver Files\Int Flash Files" />
     <Folder Include="src\" />
     <Folder Include="src\Application Files\Access Control\Input_Output_Fles" />
     <Folder Include="src\Application Files\Access Control\Extraction Files" />
@@ -2325,6 +2328,24 @@
       <SubType>compile</SubType>
     </Compile>
     <Compile Include="src\network\tls_cfg_guard.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\Driver Files\Int Flash Files\int_flash.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\Driver Files\Int Flash Files\int_flash.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\RTOS Files\newlib_lock.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\RTOS Files\newlib_lock.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\network\tls_platform.c">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\network\tls_platform.h">
       <SubType>compile</SubType>
     </Compile>
   </ItemGroup>

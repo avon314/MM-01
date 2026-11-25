@@ -70,6 +70,7 @@
 /***** User Includes *****/
 #include "user_uart.h"
 #include "onboard_key.h"
+#include "tls_platform.h"
 
 #include "comn_config.h"
 #include "definitions.h"
@@ -270,6 +271,7 @@ void status_callback(struct netif *netif)
 	{
 		if (netif->ip_addr.addr)
 		{
+			mm_tls_note_net_event();	// HTTPS: timing of the DHCP/IP event feeds the TLS seed.
 			sprintf(gb_dev_ipAddress, "%03d%03d%03d%03d",
 			ip4_addr1(&netif->ip_addr),
 			ip4_addr2(&netif->ip_addr),
@@ -298,6 +300,7 @@ void status_callback(struct netif *netif)
 
 void link_callback(struct netif *netif)
 {
+	mm_tls_note_net_event();	// HTTPS: timing of the link event feeds the TLS seed.
 	if (netif_is_link_up(netif))
 	{
 		Print_Message("Ethernet cable is connected (Link UP)\n");
