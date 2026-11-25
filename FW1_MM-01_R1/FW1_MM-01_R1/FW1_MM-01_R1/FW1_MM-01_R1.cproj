@@ -502,7 +502,6 @@
     <ListValues>
       <Value>../src/network</Value>
       <Value>../src</Value>
-      <Value>../src/network/httpserver</Value>
       <Value>../src/ASF/sam/drivers/ebi/smc</Value>
       <Value>../src/ASF/sam/utils</Value>
       <Value>../src/ASF/sam/utils/header_files</Value>
@@ -547,10 +546,46 @@
       <Value>../src/ASF/sam/boards</Value>
       <Value>../src/ASF/common/boards</Value>
       <Value>../src/config</Value>
+      <Value>../src/Driver Files/CRC16 Files</Value>
+      <Value>../src/Driver Files/Digital Input Files</Value>
+      <Value>../src/Driver Files/UART Files</Value>
+      <Value>../src/Driver Files/TIMER Files</Value>
+      <Value>../src/Driver Files/TEST CODE Files</Value>
+      <Value>../src/Driver Files/RS485 Files</Value>
+      <Value>../src/Driver Files/Relay Output Files</Value>
+      <Value>../src/OSDP Files</Value>
+      <Value>../src/Application Files</Value>
+      <Value>../src/RTOS Files</Value>
+      <Value>../src/Application Files/App_OSDP_Files</Value>
+      <Value>../src/Application Files/LED Operation Files</Value>
+      <Value>../src/MODBUS Driver Files</Value>
+      <Value>../src/Application Files/MB_OSDP_Files</Value>
+      <Value>../src/Application Files/Interlocking Files</Value>
+      <Value>../src/Application Files/Configuration Files</Value>
+      <Value>../src/Application Files/Emergency Files</Value>
+      <Value>../src/Application Files/App_DIP_Files</Value>
+      <Value>../src/Application Files/DIS Features</Value>
+      <Value>../src/Application Files/Auxiliary Input Files</Value>
+      <Value>../src/Driver Files/Ext EEPROM Files</Value>
+      <Value>../src/Application Files/App_EEPROM_Files</Value>
       <Value>../src/ASF/sam/drivers/twi</Value>
       <Value>../src/ASF/common/services/twi</Value>
       <Value>../src/ASF/common/services/delay</Value>
+      <Value>../src/Application Files/RFID Files</Value>
+      <Value>../src/Application Files/General Files</Value>
       <Value>../src/ASF/sam/drivers/wdt</Value>
+      <Value>../src/Driver Files/I2C Files</Value>
+      <Value>../src/Driver Files/RTC Files</Value>
+      <Value>../src/Application Files/Access Control/Main Routine</Value>
+      <Value>../src/Driver Files/SPI Config Files</Value>
+      <Value>../src/Application Files/Memory Files</Value>
+      <Value>../src/Application Files/Access Control/Access Rules</Value>
+      <Value>../src/Application Files/Bootloader Files</Value>
+      <Value>../src/Driver Files/Ext Flash Files</Value>
+      <Value>../src/JSON Files</Value>
+      <Value>../src/Application Files/Access Control/Extraction Files</Value>
+      <Value>../src/Application Files/Access Control/Input_Output_Fles</Value>
+      <Value>../src/Application Files/Modbus Application</Value>
     </ListValues>
   </armgcc.compiler.directories.IncludePaths>
   <armgcc.compiler.optimization.level>Optimize most (-O3)</armgcc.compiler.optimization.level>
