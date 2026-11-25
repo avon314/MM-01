@@ -53,6 +53,9 @@
 #include "comn_config.h"
 #include "mm_app.h"
 #include "modbus_app.h"
+#include "conf_https.h"
+#include "https_client.h"
+#include "net_xport.h"
 
 #define LOCAL_SERVER	(0)
 #define REMOTE_SERVER	(1)
@@ -146,8 +149,13 @@ static void configure_timer_for_bandwidth_stats(void)
 void Create_TCP_Server_Task(void)
 {
 	/* Create the task for sending data to a server. */
+	#if USE_HTTPS
+	xTaskCreate(Send_Data_Client_To_Server, (const signed char *const) "Send_Data_Client_To_Server",
+	HTTPS_CLIENT_STACK_WORDS, NULL, mainTCP_TASK_PRIORITY, NULL);	// 2048 words (8 KB): TLS handshake (https_client.h)
+	#else
 	xTaskCreate(Send_Data_Client_To_Server, (const signed char *const) "Send_Data_Client_To_Server",
 	(1536), NULL, mainTCP_TASK_PRIORITY, NULL);	// 2048 (8 KB), 2560 is 10 KB, 3584 (14KB)
+	#endif
 		
 	/* Create the TCP-IP Server Task. */
 	xTaskCreate(Accept_Connections_From_Client, (const signed char *const) "Accept_Connections_From_Client",
@@ -423,6 +431,161 @@ void Heap_Memory_Is(void)
 	Print_Number(uxTaskGetStackHighWaterMark(NULL));  // This shows unused stack words
 }
 
+#if USE_HTTPS
+/*****************************************************************************
+* Function name	: static void Send_Data_Client_To_Server_Https(void)
+* Returns		: Never.
+* Description	: HTTPS (TLS 1.2) version of the client loop below. Same trigger
+*				  (gb_rtc_send_to_server_f), same semaphore use, same JSON frame
+*				  (jsonBuffer) and the same response handling
+*				  (Extract_JsonData_Using_Frozen_Library). Transport: net_xport /
+*				  tls_client; request and body read: https_client.c.
+*				  The endpoint comes from ServerCfg.server_endpoint:
+*				  "https://host[:port][/path]", "host[:port][/path]" or the old
+*				  "a.b.c.d:port" form; http:// is rejected. HTTPS never falls back
+*				  to plain HTTP.
+*****************************************************************************/
+static void Send_Data_Client_To_Server_Https(void)
+{
+	mm_url_t ep;
+	char host_hdr[sizeof(ep.host) + 8];
+	U8 ep_valid = 0;
+
+	if (Https_Client_Endpoint(ServerCfg.server_endpoint, &ep, host_hdr, sizeof(host_hdr)) == 0)
+	{
+		ep_valid = 1;
+	}
+	else
+	__NOP();
+
+	while (1)
+	{
+		/* Client Side Code */
+		if ((dm_dev_info.dev_sts != DEV_CANCELLED) && (gb_config_mode_f == 0) && (gb_start_sending_dpt == 1) && (gb_rtc_send_to_server_f == 1))
+		{
+			wdt_restart(WDT);	// Restart the watch dog timer. Otherwise controller will restart.
+
+			gb_rtc_send_to_server_f = 0;
+			gb_send_tl_at_conn = 1;
+
+			client_server_running_f = FLAG_SET;
+			const U8 num_of_retry = 1;
+			U8 retry_connection = 0;
+			U8 conn_established_f = 0;
+
+			while ((ep_valid == 1) && (retry_connection <= num_of_retry))
+			{
+				retry_connection ++;
+				// Connect: DNS, TCP connect and TLS handshake.
+				if (net_xport_open(ep.host, ep.port) == 0)
+				{
+					conn_established_f = 1;
+					break;
+				}
+				Print_Message("\nFailed to connect to server.");
+				vTaskDelay(10);
+			}
+
+			if (conn_established_f == 1)
+			{
+				U8 data_send_error_f = 1;
+
+				/* Attempt to take the semaphore (wait for it to be available) */
+				if (xSemaphoreTake(xSemaphore, portMAX_DELAY))
+				{
+					Print_Message("\nSema-1 taken.");
+					if (gb_send_tl_at_conn == 1)
+					{
+						Send_Input_Log_ToServer();
+					}
+					else
+					__NOP();
+
+					Print_Message("\n\nServerCfg.auth_token:");
+					Print_Message(ServerCfg.auth_token);
+
+					// Headers are built in server_buffer, the body is sent from jsonBuffer.
+					if (Https_Client_Send_Request(&ep, host_hdr, ServerCfg.auth_token, jsonBuffer,
+					                              server_buffer, sizeof(server_buffer)) == 0)
+					{
+						data_send_error_f = 0;
+					}
+					else
+					{
+						Print_Message("Failed to send HTTP request.");
+					}
+
+					#if 1
+					Print_Message("\n========== Sending final buffer ===========\n");
+					Print_Message(server_buffer);
+					Print_Message(jsonBuffer);
+					#endif
+
+					Print_Message("\nSema-1 Released.");
+					/* Release the semaphore when done with the critical section */
+					xSemaphoreGive(xSemaphore);
+				}
+				else
+				__NOP();
+
+				if (data_send_error_f == 0)
+				{
+					int body_len;
+
+					// Receive the response body into server_buffer (same buffer as before).
+					memset(server_buffer, 0, sizeof(server_buffer));
+					wdt_restart(WDT);	// Restart the watch dog timer. Otherwise controller will restart.
+					body_len = Https_Client_Read_Body(server_buffer, sizeof(server_buffer));
+					buffer_offset = (body_len > 0) ? body_len : 0;
+
+					/* Attempt to take the semaphore (wait for it to be available) */
+					xSemaphoreTake(xSemaphore, portMAX_DELAY);
+					Print_Message("\nSema-2 taken.");
+					if (body_len >= 0)
+					{
+						#if 1
+						Print_Message("\n\nreceived length of the body is : ");
+						Print_Number(buffer_offset);
+						Print_Message("\nReceived Data from the server is :-\n");
+						for (int i = 0; i < buffer_offset; i ++)
+						{
+							UART_Debug_PutChar(server_buffer[i]);
+						}
+						Print_Message("\n---------- Complete reception ------------\n\n");
+						#endif
+
+						Extract_JsonData_Using_Frozen_Library(server_buffer);
+					}
+					else
+					{
+						Print_Message("\nNo complete HTTP response from the server.");
+						gb_update_is_last_sent_loc_f = 0;	// Clear this flag if body not present or if not response from the server.
+						gb_update_md_last_sent_loc_f = 0;	// Clear this flag if body not present or if not response from the server.
+					}
+					Print_Message("\nSema-2 Released.");
+					/* Release the semaphore when done with the critical section */
+					xSemaphoreGive(xSemaphore);
+				}
+				else
+				__NOP();
+
+				// Close the connection (TLS close_notify + TCP close).
+				net_xport_close();
+			}
+			else
+			__NOP();
+
+			client_server_running_f = FLAG_RST;
+
+			#if MM_MEM_STATS
+			Https_Mem_Stats_Print();
+			#endif
+		}
+		vTaskDelay(5);
+	}	// End of function while loop
+}
+#endif /* USE_HTTPS */
+
 void Send_Data_Client_To_Server(void *pvParameters)
 {
 	//Print_Message("\nHit Device as Client rtosTask.");
@@ -430,6 +593,9 @@ void Send_Data_Client_To_Server(void *pvParameters)
 	/* Just to avoid compiler warnings. */
 	UNUSED(pvParameters);
 	
+	#if USE_HTTPS
+	Send_Data_Client_To_Server_Https();	// Never returns. The plain-HTTP code below is for USE_HTTPS = 0 (lab).
+	#else
 	struct netconn *conn;
 	struct netbuf *inbuf;
 	ip_addr_t server_ip;
@@ -900,6 +1066,7 @@ void Send_Data_Client_To_Server(void *pvParameters)
 		}
 		vTaskDelay(5);
 	}	// End of function while loop
+	#endif /* USE_HTTPS */
 }	// End of function
 
 // Callback function for DNS resolution
