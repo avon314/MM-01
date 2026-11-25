@@ -496,6 +496,8 @@
       <Value>BOARD=SAM4E_EK</Value>
       <Value>FREERTOS_USED=1</Value>
       <Value>scanf=iscanf</Value>
+      <Value>MBEDTLS_CONFIG_FILE=\"mm01_mbedtls_config.h\"</Value>
+      <Value>TF_PSA_CRYPTO_CONFIG_FILE=\"mm01_crypto_config.h\"</Value>
     </ListValues>
   </armgcc.compiler.symbols.DefSymbols>
   <armgcc.compiler.directories.IncludePaths>
@@ -586,6 +588,10 @@
       <Value>../src/Application Files/Access Control/Extraction Files</Value>
       <Value>../src/Application Files/Access Control/Input_Output_Fles</Value>
       <Value>../src/Application Files/Modbus Application</Value>
+      <Value>../src/config/mbedtls</Value>
+      <Value>../../ThirdParty/mbedtls-4.1.1/include</Value>
+      <Value>../../ThirdParty/mbedtls-4.1.1/tf-psa-crypto/include</Value>
+      <Value>../../ThirdParty/mbedtls-4.1.1/tf-psa-crypto/drivers/builtin/include</Value>
     </ListValues>
   </armgcc.compiler.directories.IncludePaths>
   <armgcc.compiler.optimization.level>Optimize most (-O3)</armgcc.compiler.optimization.level>
@@ -595,6 +601,7 @@
   <armgcc.compiler.miscellaneous.OtherFlags>-pipe -fno-strict-aliasing -Wall -Wstrict-prototypes -Wmissing-prototypes -Werror-implicit-function-declaration -Wpointer-arith -std=gnu99 -ffunction-sections -fdata-sections -Wchar-subscripts -Wcomment -Wformat=2 -Wimplicit-int -Wmain -Wparentheses -Wsequence-point -Wreturn-type -Wswitch -Wtrigraphs -Wunused -Wuninitialized -Wunknown-pragmas -Wfloat-equal -Wundef -Wshadow -Wbad-function-cast -Wwrite-strings -Wsign-compare -Waggregate-return -Wmissing-declarations -Wformat -Wmissing-format-attribute -Wno-deprecated-declarations -Wpacked -Wredundant-decls -Wnested-externs -Wlong-long -Wunreachable-code -Wcast-align --param max-inline-insns-single=500 -mfloat-abi=softfp -mfpu=fpv4-sp-d16</armgcc.compiler.miscellaneous.OtherFlags>
   <armgcc.linker.libraries.Libraries>
     <ListValues>
+      <Value>libmbedtls41</Value>
       <Value>libarm_cortexM4lf_math_softfp</Value>
       <Value>libm</Value>
     </ListValues>
@@ -602,6 +609,7 @@
   <armgcc.linker.libraries.LibrarySearchPaths>
     <ListValues>
       <Value>../src/ASF/thirdparty/CMSIS/Lib/GCC</Value>
+      <Value>../../ThirdParty/mbedtls41/Release</Value>
     </ListValues>
   </armgcc.linker.libraries.LibrarySearchPaths>
   <armgcc.linker.optimization.GarbageCollectUnusedSections>True</armgcc.linker.optimization.GarbageCollectUnusedSections>
@@ -738,6 +746,8 @@
       <Value>BOARD=SAM4E_EK</Value>
       <Value>FREERTOS_USED=1</Value>
       <Value>scanf=iscanf</Value>
+      <Value>MBEDTLS_CONFIG_FILE=\"mm01_mbedtls_config.h\"</Value>
+      <Value>TF_PSA_CRYPTO_CONFIG_FILE=\"mm01_crypto_config.h\"</Value>
     </ListValues>
   </armgcc.compiler.symbols.DefSymbols>
   <armgcc.compiler.directories.IncludePaths>
@@ -828,6 +838,10 @@
       <Value>../src/Application Files/Access Control/Extraction Files</Value>
       <Value>../src/Application Files/Access Control/Input_Output_Fles</Value>
       <Value>../src/Application Files/Modbus Application</Value>
+      <Value>../src/config/mbedtls</Value>
+      <Value>../../ThirdParty/mbedtls-4.1.1/include</Value>
+      <Value>../../ThirdParty/mbedtls-4.1.1/tf-psa-crypto/include</Value>
+      <Value>../../ThirdParty/mbedtls-4.1.1/tf-psa-crypto/drivers/builtin/include</Value>
     </ListValues>
   </armgcc.compiler.directories.IncludePaths>
   <armgcc.compiler.optimization.level>Optimize (-O1)</armgcc.compiler.optimization.level>
@@ -838,6 +852,7 @@
   <armgcc.compiler.miscellaneous.OtherFlags>-pipe -fno-strict-aliasing -Wall -Wstrict-prototypes -Wmissing-prototypes -Werror-implicit-function-declaration -Wpointer-arith -std=gnu99 -ffunction-sections -fdata-sections -Wchar-subscripts -Wcomment -Wformat=2 -Wimplicit-int -Wmain -Wparentheses -Wsequence-point -Wreturn-type -Wswitch -Wtrigraphs -Wunused -Wuninitialized -Wunknown-pragmas -Wfloat-equal -Wundef -Wshadow -Wbad-function-cast -Wwrite-strings -Wsign-compare -Waggregate-return -Wmissing-declarations -Wformat -Wmissing-format-attribute -Wno-deprecated-declarations -Wpacked -Wredundant-decls -Wnested-externs -Wlong-long -Wunreachable-code -Wcast-align --param max-inline-insns-single=500 -mfloat-abi=softfp -mfpu=fpv4-sp-d16</armgcc.compiler.miscellaneous.OtherFlags>
   <armgcc.linker.libraries.Libraries>
     <ListValues>
+      <Value>libmbedtls41</Value>
       <Value>libarm_cortexM4lf_math_softfp</Value>
       <Value>libm</Value>
     </ListValues>
@@ -845,6 +860,7 @@
   <armgcc.linker.libraries.LibrarySearchPaths>
     <ListValues>
       <Value>../src/ASF/thirdparty/CMSIS/Lib/GCC</Value>
+      <Value>../../ThirdParty/mbedtls41/Debug</Value>
     </ListValues>
   </armgcc.linker.libraries.LibrarySearchPaths>
   <armgcc.linker.optimization.GarbageCollectUnusedSections>True</armgcc.linker.optimization.GarbageCollectUnusedSections>
@@ -967,6 +983,7 @@
     </ToolchainSettings>
   </PropertyGroup>
   <ItemGroup>
+    <Folder Include="src\config\mbedtls" />
     <Folder Include="src\" />
     <Folder Include="src\Application Files\Access Control\Input_Output_Fles" />
     <Folder Include="src\Application Files\Access Control\Extraction Files" />
@@ -2296,6 +2313,18 @@
       <SubType>compile</SubType>
     </Compile>
     <Compile Include="src\RTOS Files\user_rtos.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\config\conf_https.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\config\mbedtls\mm01_mbedtls_config.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\config\mbedtls\mm01_crypto_config.h">
+      <SubType>compile</SubType>
+    </Compile>
+    <Compile Include="src\network\tls_cfg_guard.h">
       <SubType>compile</SubType>
     </Compile>
   </ItemGroup>
