@@ -146,7 +146,7 @@ void Extract_JsonData_Using_Frozen_Library(const char *json)
 	#if (DEBUG_ALL || DEBUG_JSON_EXT)
 	Print_Message("\nDetermine which Model is received.");
 	#endif
-	//Heap_Memory_Is();
+	Heap_Memory_Is();
 	
 	struct json_token token;
 	U8 status_val = 0;

@@ -54,6 +54,7 @@
 
 /* Request path used when the configured endpoint has no path
  * (same path as the existing plain-HTTP request template). */
-#define HTTP_API_PATH	"/api/method/avon_iot.apis.iot.endpoint"
+#define HTTP_API_PATH "https://avoniot.cloud"
+ /*"https://echo.free.beeceptor.com"*/ /*/api/method/avon_iot.apis.iot.endpoint"*/
 
 #endif /* CONF_HTTPS_H_ */
