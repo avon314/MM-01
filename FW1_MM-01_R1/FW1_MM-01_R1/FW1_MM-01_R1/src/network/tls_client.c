@@ -9,9 +9,14 @@
 *				  Profile: ECDHE-ECDSA- and ECDHE-RSA-AES128-GCM-SHA256,
 *				  ECDHE on P-256, 16 KB receive / 1 KB send buffer (no max fragment
 *				  length request), session tickets for resumption.
-*				  Server authentication: MBEDTLS_SSL_VERIFY_NONE (decision
-*				  2026-11-06). Traffic is encrypted, the server identity is NOT
-*				  verified - see docs/plans (Risk 0).
+*				  Server authentication (MM_TLS_VERIFY = 1, conf_https.h):
+*				  MBEDTLS_SSL_VERIFY_REQUIRED against the roots in tls_ca_roots.h
+*				  (ISRG Root X1 + Root YR) and the configured host name (SAN/CN).
+*				  Certificate dates are checked against the DS1339A RTC (UTC,
+*				  tls_platform.c). A failure caused ONLY by dates allows one
+*				  "time recovery" connection that sends "NT":1 so the server's CT
+*				  reply can correct the RTC (verify_cb below).
+*				  See docs/https_cert_validation_report.md.
 *
 * Notes			: Single connection, used only from Send_Data_Client_To_Server.
 *				  All Mbed TLS memory comes from a dedicated static pool.
@@ -34,6 +39,7 @@
 #include "mbedtls/ssl.h"
 #include "mbedtls/platform.h"
 #include "mbedtls/memory_buffer_alloc.h"
+#include "mbedtls/x509_crt.h"
 #include "user_uart.h"
 #include "tls_client.h"
 #include "tls_platform.h"
@@ -51,6 +57,21 @@ static int					s_have_session;
 static int					s_ssl_active;		/* s_ssl initialised */
 static int					s_handshake_done;
 static int					s_ready;			/* tls_platform_init() done */
+#if MM_TLS_VERIFY
+#include "tls_ca_roots.h"
+static mbedtls_x509_crt		s_ca;				/* trusted roots; DER stays in flash (nocopy) */
+
+/* Certificate-date time recovery (see verify_cb):
+ * armed  - a date-only failure may be relaxed once. Set at boot, by an RTC update from
+ *          SNTP or the Utility (tls_client_date_recovery_rearm), and by a full handshake
+ *          whose dates passed. NOT set by the server's CT reply.
+ * active - the current connection was accepted only because dates were relaxed.
+ * verified - certificate verification ran on this connection (not a resumed session). */
+#define DATE_FLAGS	(MBEDTLS_X509_BADCERT_EXPIRED | MBEDTLS_X509_BADCERT_FUTURE)
+static uint8_t				s_date_recovery_armed = 1u;
+static uint8_t				s_date_recovery_active;
+static uint8_t				s_verify_ran;
+#endif
 
 static struct
 {
@@ -138,6 +159,86 @@ static void print_err(const char *what, int ret)
 	Print_ASCII_HEX((int)((code >> 8) & 0xFFu));
 	Print_ASCII_HEX((int)(code & 0xFFu));
 }
+
+#if MM_TLS_VERIFY
+/* Certificate verification result flags (MBEDTLS_X509_BADCERT_*, x509.h), printed in
+ * hex because MBEDTLS_X509_REMOVE_INFO removes mbedtls_x509_crt_verify_info():
+ *   0x00000004 CN_MISMATCH  host name not in the certificate (wrong endpoint or MITM)
+ *   0x00000008 NOT_TRUSTED  chain does not end at a root in tls_ca_roots.h (MITM, or
+ *                           the server changed CA - see the report, scenario 3)
+ *   0x00000001 EXPIRED      certificate past its notAfter date (RTC time, UTC)
+ *   0x00000200 FUTURE       certificate before its notBefore date (RTC wrong or not set)
+ *   0x00004000 BAD_MD / 0x00008000 BAD_PK / 0x00010000 BAD_KEY
+ *                           algorithm or key size not accepted by the profile */
+static void print_verify_flags(void)
+{
+	uint32_t flags = mbedtls_ssl_get_verify_result(&s_ssl);
+
+	Print_Message("\nTLS: server certificate rejected, flags 0x");
+	Print_ASCII_HEX((int)((flags >> 24) & 0xFFu));
+	Print_ASCII_HEX((int)((flags >> 16) & 0xFFu));
+	Print_ASCII_HEX((int)((flags >> 8) & 0xFFu));
+	Print_ASCII_HEX((int)(flags & 0xFFu));
+}
+
+/* Parses the roots of tls_ca_roots.h into s_ca. Returns the number loaded.
+ * One bad root does not disable the others; zero roots is fatal (fail closed). */
+static int load_trusted_roots(void)
+{
+	int n = 0;
+	int ret;
+
+	mbedtls_x509_crt_init(&s_ca);
+	if ((ret = mbedtls_x509_crt_parse_der_nocopy(&s_ca, s_root_isrg_x1, sizeof(s_root_isrg_x1))) == 0)
+	{
+		n++;
+	}
+	else
+	{
+		print_err("root ISRG X1 parse", ret);
+	}
+	if ((ret = mbedtls_x509_crt_parse_der_nocopy(&s_ca, s_root_isrg_yr, sizeof(s_root_isrg_yr))) == 0)
+	{
+		n++;
+	}
+	else
+	{
+		print_err("root YR parse", ret);
+	}
+	return n;
+}
+
+/* Mbed TLS calls this once per certificate of the chain (root first, leaf last) with
+ * that certificate's own flags. A certificate whose ONLY problem is its date (EXPIRED
+ * and/or FUTURE) is let through while recovery is armed, so the device can send "NT"
+ * and get the server time (CT). Chain, signature and host-name failures are never
+ * relaxed. Recovery is consumed only by a successful handshake (tls_client_connect). */
+static int verify_cb(void *ctx, mbedtls_x509_crt *crt, int depth, uint32_t *flags)
+{
+	(void)ctx;
+	(void)crt;
+	(void)depth;
+
+	s_verify_ran = 1u;
+	if (((*flags & DATE_FLAGS) != 0u) && ((*flags & ~(uint32_t)DATE_FLAGS) == 0u) &&
+	    (s_date_recovery_armed != 0u))
+	{
+		*flags &= ~(uint32_t)DATE_FLAGS;
+		s_date_recovery_active = 1u;
+	}
+	return 0;
+}
+
+int tls_client_date_recovery_active(void)
+{
+	return (int)s_date_recovery_active;
+}
+
+void tls_client_date_recovery_rearm(void)
+{
+	s_date_recovery_armed = 1u;
+}
+#endif
 
 /* ---------------------------------------------------------------------------
  * BIO callbacks: Mbed TLS <-> lwIP netconn
@@ -340,7 +441,24 @@ int tls_platform_init(void)
 	}
 	mbedtls_ssl_conf_min_tls_version(&s_conf, MBEDTLS_SSL_VERSION_TLS1_2);
 	mbedtls_ssl_conf_max_tls_version(&s_conf, MBEDTLS_SSL_VERSION_TLS1_2);
-	mbedtls_ssl_conf_authmode(&s_conf, MBEDTLS_SSL_VERIFY_NONE);	/* decision 2026-11-06 */
+#if MM_TLS_VERIFY
+	{
+		int roots = load_trusted_roots();		/* after psa_crypto_init(): key parsing uses PSA */
+
+		if (roots == 0)
+		{
+			Print_Message("\nTLS: no trusted root loaded - HTTPS off");
+			return TLS_ERR_INIT;					/* fail closed, never fall back to VERIFY_NONE */
+		}
+		mbedtls_ssl_conf_ca_chain(&s_conf, &s_ca, NULL);
+		mbedtls_ssl_conf_authmode(&s_conf, MBEDTLS_SSL_VERIFY_REQUIRED);
+		mbedtls_ssl_conf_verify(&s_conf, verify_cb, NULL);	/* date-only failure -> NT/CT recovery */
+		Print_Message("\nTLS: trusted roots loaded = ");
+		Print_Number(roots);
+	}
+#else
+	mbedtls_ssl_conf_authmode(&s_conf, MBEDTLS_SSL_VERIFY_NONE);	/* lab builds only (conf_https.h) */
+#endif
 	mbedtls_ssl_conf_ciphersuites(&s_conf, s_suites);
 	mbedtls_ssl_conf_groups(&s_conf, s_groups);
 	mbedtls_ssl_conf_session_tickets(&s_conf, MBEDTLS_SSL_SESSION_TICKETS_ENABLED);
@@ -352,7 +470,11 @@ int tls_platform_init(void)
 
 	mbedtls_ssl_session_init(&s_session);
 	s_ready = 1;
-	Print_Message("\nTLS: ready (TLS 1.2, VERIFY_NONE)");
+#if MM_TLS_VERIFY
+	Print_Message("\nTLS: ready (TLS 1.2, VERIFY_REQUIRED)");
+#else
+	Print_Message("\nTLS: ready (TLS 1.2, VERIFY_NONE - LAB BUILD, server not authenticated)");
+#endif
 	return 0;
 }
 
@@ -457,6 +579,10 @@ int tls_client_connect(const char *host, uint16_t port)
 
 	s_handshake_done = 0;
 	s_io.nb = NULL;
+#if MM_TLS_VERIFY
+	s_date_recovery_active = 0u;
+	s_verify_ran = 0u;
+#endif
 #if defined(MBEDTLS_MEMORY_DEBUG)
 	tls_measure_reset();								/* per-connection pool peak */
 #endif
@@ -487,7 +613,9 @@ int tls_client_connect(const char *host, uint16_t port)
 		print_err("setup", ret);
 		goto fail;
 	}
-	if ((ret = mbedtls_ssl_set_hostname(&s_ssl, host)) != 0)	/* SNI only, not verified */
+	/* SNI, and (MM_TLS_VERIFY) the name the certificate SAN/CN must match. An IP-address
+	 * endpoint cannot match a Frappe certificate: configure the host name. */
+	if ((ret = mbedtls_ssl_set_hostname(&s_ssl, host)) != 0)
 	{
 		print_err("set_hostname", ret);
 		goto fail;
@@ -506,6 +634,12 @@ int tls_client_connect(const char *host, uint16_t port)
 		{
 			s_have_session = 0;								/* drop a possibly stale ticket */
 			print_err("handshake", ret);
+#if MM_TLS_VERIFY
+			if (ret == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED)
+			{
+				print_verify_flags();
+			}
+#endif
 			tls_pool_stats_print();		/* MBEDTLS_MEMORY_DEBUG (Debug) builds: pool state at the failure */
 			goto fail;
 		}
@@ -521,6 +655,26 @@ int tls_client_connect(const char *host, uint16_t port)
 	mbedtls_ssl_session_free(&s_session);
 	mbedtls_ssl_session_init(&s_session);
 	s_have_session = (mbedtls_ssl_get_session(&s_ssl, &s_session) == 0);
+
+#if MM_TLS_VERIFY
+	if (s_date_recovery_active != 0u)
+	{
+		/* Accepted only because dates were relaxed: use it once to request the time
+		 * (tcp_server.c sends "NT":1), then require valid dates. The session is not
+		 * kept, so the next poll does a full handshake that checks dates again. */
+		s_date_recovery_armed = 0u;
+		s_have_session = 0;
+		Print_Message("\nTLS: certificate date invalid for RTC - time recovery (NT)");
+	}
+	else if (s_verify_ran != 0u)
+	{
+		s_date_recovery_armed = 1u;			/* full handshake, dates passed: clock is good */
+	}
+	else
+	{
+		__NOP();							/* resumed session: no certificate check ran */
+	}
+#endif
 	return 0;
 
 fail:

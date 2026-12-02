@@ -24,4 +24,17 @@ void tls_client_close(void);
 void tls_pool_stats_print(void);							/* MBEDTLS_MEMORY_DEBUG builds */
 
 #endif /* USE_HTTPS */
+
+/* Certificate-date time recovery (tls_client.c verify_cb).
+ * active: the open connection was accepted only because the certificate dates did not
+ *         match the RTC - the caller must request the server time ("NT":1).
+ * rearm:  call after the RTC is set by a trusted-enough source other than the server's
+ *         CT reply (SNTP, local Utility). Safe to call from any task. */
+#if USE_HTTPS && MM_TLS_VERIFY
+int  tls_client_date_recovery_active(void);
+void tls_client_date_recovery_rearm(void);
+#else
+#define tls_client_date_recovery_active()	(0)
+#define tls_client_date_recovery_rearm()	((void)0)
+#endif
 #endif /* TLS_CLIENT_H_ */

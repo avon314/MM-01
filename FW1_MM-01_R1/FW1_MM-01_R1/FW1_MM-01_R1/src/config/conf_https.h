@@ -7,6 +7,7 @@
 * Description	: Compile-time selection of the server transport (MM-01).
 *				  USE_HTTPS = 1 : HTTPS (TLS 1.2, Mbed TLS 4.1.1)  - production default.
 *				  USE_HTTPS = 0 : plain HTTP, original client code  - lab server only.
+*				  MM_TLS_VERIFY = 1 : server certificate verified   - production default.
 *				  Set USE_HTTPS=0 only through the project symbols of a lab build;
 *				  production configurations must not define it.
 *
@@ -42,6 +43,24 @@
 
 #if USE_HTTPS && MM_TLS_TEST_FIXED_SEED
 #warning "MM_TLS_TEST_FIXED_SEED=1: fixed TLS seed - test builds only, do not ship"
+#endif
+
+/* Server authentication (tls_client.c).
+ * 1 : MBEDTLS_SSL_VERIFY_REQUIRED - the server certificate must chain to a root in
+ *     tls_ca_roots.h and match the configured host name, or the handshake fails.
+ *     Production default.
+ * 0 : MBEDTLS_SSL_VERIFY_NONE - encrypted, but ANY server (or man-in-the-middle) is
+ *     accepted and receives the auth token. Lab only (e.g. a local test server with
+ *     a self-signed certificate) - enable only through the project symbols of a lab
+ *     build. MUST be 1 in any build that leaves the lab.
+ * Certificate validity dates are NOT checked in either mode (MBEDTLS_HAVE_TIME_DATE
+ * is off and time() is uptime, tls_platform.c) - see docs/https_cert_validation_report.md. */
+#ifndef MM_TLS_VERIFY
+#define MM_TLS_VERIFY		1
+#endif
+
+#if USE_HTTPS && !MM_TLS_VERIFY
+#warning "MM_TLS_VERIFY=0: server certificate NOT verified - lab use only, do not ship"
 #endif
 
 /* Firmware constant mixed into the first (default) entropy seed, together with

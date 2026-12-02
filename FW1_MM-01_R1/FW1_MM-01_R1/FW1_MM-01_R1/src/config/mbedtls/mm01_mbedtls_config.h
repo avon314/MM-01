@@ -14,8 +14,11 @@
 *				  ECDHE-RSA-AES128-GCM-SHA256 for RSA ones; RSA added 2026-11-16,
 *				  both enabled 2026-11-18 so httpbin.org (RSA) and
 *				  echo.free.beeceptor.com (ECDSA) both work), ECDHE on
-*				  P-256, server not
-*				  authenticated (MBEDTLS_SSL_VERIFY_NONE, decision 2026-11-06).
+*				  P-256. Server authenticated against built-in roots
+*				  (MM_TLS_VERIFY, conf_https.h; was VERIFY_NONE until 2026-11-30).
+*				  Certificates are DER only (no PEM/base64 parser is built in), and
+*				  only RSA (<= 4096 bit) / ECDSA P-256 with SHA-256 can be verified:
+*				  an ECDSA P-384 / SHA-384 chain (Let's Encrypt E/YE series) fails.
 *
 * Notes			: The app and the mbedtls41 library MUST be built with the same
 *				  configuration (Debug with Debug, Release with Release), because
@@ -67,7 +70,8 @@
 /* ---- Configuration revision: part of the link guard symbol (tls_cfg_guard.h) ----
  * Increment on every change to this file or mm01_crypto_config.h, then rebuild both libraries.
  *   1 = 2026-11-18 both suites;  2 = 2026-11-19 KEEP_PEER_CERTIFICATE off in Debug;
- *   3 = 2026-11-19 OUT_CONTENT_LEN 1024, MAX_FRAGMENT_LENGTH removed */
-#define MM_TLS_CFG_REV                          3
+ *   3 = 2026-11-19 OUT_CONTENT_LEN 1024, MAX_FRAGMENT_LENGTH removed;
+ *   4 = 2026-12-02 MBEDTLS_HAVE_TIME_DATE + PLATFORM_GMTIME_R_ALT (certificate dates checked) */
+#define MM_TLS_CFG_REV                          4
 
 #endif /* MM01_MBEDTLS_CONFIG_H */

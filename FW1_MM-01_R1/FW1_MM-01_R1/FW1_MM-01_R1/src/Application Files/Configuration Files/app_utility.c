@@ -30,6 +30,7 @@
 #include "definitions.h"
 #include "user_uart.h"
 #include "tcp_server.h"
+#include "tls_client.h"		/* tls_client_date_recovery_rearm() */
 #include "CRC.h"
 #include "group_config.h"
 #include "comn_config.h"
@@ -700,6 +701,7 @@ void validate_utility_frame(void)
 					   	Write_Hours_To_DS1339A(received_dt_amd_tm_data[4]);  // Hour
 					   	Write_Minutes_To_DS1339A(received_dt_amd_tm_data[5]); // Minutes
 					   	Write_Seconds_To_DS1339A(received_dt_amd_tm_data[6]); // Seconds
+					   	tls_client_date_recovery_rearm();	// RTC set locally: allow a certificate-date time recovery again
 					                                   
 					  utility_tx.frame_buf[tx_frame_idx++] = SOF;                 // Start building the transmit frame (SOF).
 					  utility_tx.frame_len = SYNC_DT_AND_TIME_LEN;                              // Set the frame length.

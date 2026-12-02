@@ -817,16 +817,24 @@ void Extract_CT_Data_From_JSON(struct json_token token)
 	#endif
 
 	char *ct = NULL;
-	char buf[2];  // Temporary buffer for two-digit fields
+	char buf[3] = {0};  // Two-digit field + NUL for atoi()
 	uint8_t i =0;
 	uint8_t j =0;
 	U8 ct_buff[7] = {0} ;
 
-	json_scanf((token.ptr+2), token.len,"%Q", &ct);
+	// The RTC is used for the server certificate date check (tls_platform.c), so a
+	// malformed CT must not reach it. "CT" = 14 digits: DD MM YY dow HH MM SS.
+	if ((json_scanf((token.ptr+2), token.len, "%Q", &ct) != 1) || (ct == NULL) || (strlen(ct) < 14u))
+	{
+		free(ct);			// frozen allocates the %Q string (free(NULL) is a no-op)
+		Print_Message("\nCT ignored: malformed");
+		return;				// RTC unchanged, gb_req_erp_time_f stays set: NT is sent again
+	}
 
 	for(i = 0; i < 7; i++)
 	{
-		strncpy(buf, (ct + j), 2);
+		buf[0] = ct[j];
+		buf[1] = ct[j + 1];
 		ct_buff[i] = (U8)atoi(buf);
 
 		#if DEBUG_FROZEN
@@ -835,6 +843,16 @@ void Extract_CT_Data_From_JSON(struct json_token token)
 		#endif
 
 		j = j + 2 ;
+	}
+	free(ct);
+
+	// Day of week (ct_buff[3]) is not checked: it is not used for the date check and its
+	// numbering differs between sources (SNTP writes 2..8, see core_sntp.c).
+	if ((ct_buff[0] < 1) || (ct_buff[0] > 31) || (ct_buff[1] < 1) || (ct_buff[1] > 12) ||
+	    (ct_buff[4] > 23) || (ct_buff[5] > 59) || (ct_buff[6] > 59))
+	{
+		Print_Message("\nCT ignored: out of range");
+		return;				// RTC unchanged, gb_req_erp_time_f stays set: NT is sent again
 	}
 
 	// Write date (DD-MM-YY-dd) and day to RTC

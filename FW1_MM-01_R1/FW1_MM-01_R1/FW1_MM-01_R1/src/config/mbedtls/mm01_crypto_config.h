@@ -24,7 +24,9 @@
 #define MBEDTLS_HAVE_ASM
 #define MBEDTLS_HAVE_TIME                       /* session-ticket lifetime, timeouts */
 #define MBEDTLS_PLATFORM_MS_TIME_ALT            /* mbedtls_ms_time() in tls_platform.c */
-/* MBEDTLS_HAVE_TIME_DATE off: no certificate dates are checked (VERIFY_NONE). */
+#define MBEDTLS_HAVE_TIME_DATE                  /* certificate dates checked: time() = DS1339A RTC in UTC */
+#define MBEDTLS_PLATFORM_GMTIME_R_ALT           /* mbedtls_platform_gmtime_r() in tls_platform.c */
+/* A date-only failure triggers one NT/CT time recovery (tls_client.c verify_cb). */
 
 /* ---- ECC: P-256 only, via the small p256-m driver ---- */
 #define PSA_WANT_ALG_ECDH                       1

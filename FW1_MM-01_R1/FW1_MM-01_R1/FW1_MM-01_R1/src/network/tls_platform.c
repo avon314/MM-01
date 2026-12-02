@@ -56,6 +56,9 @@
 #include "mbedtls/private/sha256.h"
 #include "tls_platform.h"
 #include "int_flash.h"
+#include <time.h>
+#include "user_rtc.h"			/* gb_rtcDateArr[] dd,mm,yy,dow; gb_rtcTimeArr[] h,m,s (local time) */
+#include "mm_app.h"				/* dm_dev_info.time_zone_hr/mn */
 
 /* 1 = every seed read returns SHA-256(stored seed || this boot's noise), so each
  * boot adds fresh input to the chain. 0 = the stored seed is used as is (as in
@@ -84,19 +87,103 @@ mbedtls_ms_time_t mbedtls_ms_time(void)
 	return (mbedtls_ms_time_t)((((uint64_t)wraps << 32) | now) * portTICK_RATE_MS);
 }
 
-/* newlib time() -> _gettimeofday(). Mbed TLS uses time() (MBEDTLS_HAVE_TIME) only
- * to age TLS sessions/tickets, so seconds since boot are sufficient: no wall clock
- * is needed because certificate dates are not checked (VERIFY_NONE). */
+/* Days since 1970-01-01 for a civil date (proleptic Gregorian, H. Hinnant's algorithm). */
+static int32_t days_from_civil(int32_t y, uint32_t m, uint32_t d)
+{
+	int32_t  era;
+	uint32_t yoe, doy, doe;
+
+	y  -= (m <= 2u) ? 1 : 0;
+	era = y / 400;
+	yoe = (uint32_t)(y - (era * 400));
+	doy = ((153u * ((m > 2u) ? (m - 3u) : (m + 9u))) + 2u) / 5u + d - 1u;
+	doe = (yoe * 365u) + (yoe / 4u) - (yoe / 100u) + doy;
+	return (era * 146097) + (int32_t)doe - 719468;
+}
+
+/* DS1339A RTC (local time, 2-digit year) -> UTC seconds since 1970.
+ * Returns 0 (1970) when the RTC fields are not a valid date/time, so a certificate
+ * check fails as FUTURE and tls_client.c runs the NT/CT time recovery.
+ * The time-zone encoding is the one used by core_sntp.c convert_unix_to_ist():
+ * time_zone_hr 244..255 = -12..-1 h (two's complement), time_zone_mn added with the
+ * same sign. The arrays are updated once a second by another task; a read during a
+ * rollover can be off by one unit for that instant (harmless for certificate dates).
+ * 32-bit time_t (newlib): valid until 2038-01-19. */
+static time_t rtc_to_utc(void)
+{
+	uint8_t dd = gb_rtcDateArr[0];
+	uint8_t mm = gb_rtcDateArr[1];
+	uint8_t yy = gb_rtcDateArr[2];
+	uint8_t hh = gb_rtcTimeArr[0];
+	uint8_t mi = gb_rtcTimeArr[1];
+	uint8_t ss = gb_rtcTimeArr[2];
+	int32_t t;
+	int32_t tz;
+
+	if ((dd < 1u) || (dd > 31u) || (mm < 1u) || (mm > 12u) || (yy > 99u) ||
+	    (hh > 23u) || (mi > 59u) || (ss > 59u))
+	{
+		return 0;
+	}
+	t = (days_from_civil(2000 + (int32_t)yy, mm, dd) * 86400) +
+	    ((int32_t)hh * 3600) + ((int32_t)mi * 60) + (int32_t)ss;
+
+	if (dm_dev_info.time_zone_hr >= 244u)
+	{
+		uint8_t neg = (uint8_t)~(uint8_t)(dm_dev_info.time_zone_hr - 1u);
+		tz = -(((int32_t)neg * 3600) + ((int32_t)dm_dev_info.time_zone_mn * 60));
+	}
+	else
+	{
+		tz = ((int32_t)dm_dev_info.time_zone_hr * 3600) + ((int32_t)dm_dev_info.time_zone_mn * 60);
+	}
+	return (time_t)(t - tz);					/* local - offset = UTC */
+}
+
+/* MBEDTLS_PLATFORM_GMTIME_R_ALT: UTC seconds -> broken-down time, for the
+ * certificate date check. Own code instead of newlib gmtime(): no static buffer,
+ * no lock, no malloc. */
+struct tm *mbedtls_platform_gmtime_r(const mbedtls_time_t *tt, struct tm *tm_buf)
+{
+	int32_t  t = (int32_t)*tt;
+	int32_t  z, era;
+	uint32_t sec, doe, yoe, doy, mp, m;
+
+	if ((tt == NULL) || (tm_buf == NULL) || (t < 0))
+	{
+		return NULL;							/* x509: "cannot read time" = expired */
+	}
+	z   = (t / 86400) + 719468;
+	sec = (uint32_t)(t % 86400);
+	era = z / 146097;
+	doe = (uint32_t)(z - (era * 146097));
+	yoe = (doe - (doe / 1460u) + (doe / 36524u) - (doe / 146096u)) / 365u;
+	doy = doe - ((365u * yoe) + (yoe / 4u) - (yoe / 100u));
+	mp  = ((5u * doy) + 2u) / 153u;
+	m   = (mp < 10u) ? (mp + 3u) : (mp - 9u);
+
+	memset(tm_buf, 0, sizeof(*tm_buf));
+	tm_buf->tm_year = ((int)yoe + (int)(era * 400) + ((m <= 2u) ? 1 : 0)) - 1900;
+	tm_buf->tm_mon  = (int)m - 1;
+	tm_buf->tm_mday = (int)(doy - (((153u * mp) + 2u) / 5u) + 1u);
+	tm_buf->tm_hour = (int)(sec / 3600u);
+	tm_buf->tm_min  = (int)((sec % 3600u) / 60u);
+	tm_buf->tm_sec  = (int)(sec % 60u);
+	return tm_buf;
+}
+
+/* newlib time() -> _gettimeofday(): wall clock from the DS1339A RTC, in UTC.
+ * Mbed TLS uses time() for certificate dates (MBEDTLS_HAVE_TIME_DATE) and session
+ * age; nothing else in the firmware calls time(). Timeouts use mbedtls_ms_time()
+ * (uptime) above. */
 int _gettimeofday(struct timeval *tv, void *tz);
 int _gettimeofday(struct timeval *tv, void *tz)
 {
-	mbedtls_ms_time_t ms = mbedtls_ms_time();
-
 	(void)tz;
 	if (tv != NULL)
 	{
-		tv->tv_sec  = (time_t)(ms / 1000);
-		tv->tv_usec = (suseconds_t)((ms % 1000) * 1000);
+		tv->tv_sec  = rtc_to_utc();
+		tv->tv_usec = 0;
 	}
 	return 0;
 }

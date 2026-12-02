@@ -56,6 +56,7 @@
 #include "conf_https.h"
 #include "https_client.h"
 #include "net_xport.h"
+#include "tls_client.h"			/* tls_client_date_recovery_active() */
 
 #define LOCAL_SERVER	(0)
 #define REMOTE_SERVER	(1)
@@ -480,6 +481,12 @@ static void Send_Data_Client_To_Server_Https(void)
 				if (net_xport_open(ep.host, ep.port) == 0)
 				{
 					conn_established_f = 1;
+					if (tls_client_date_recovery_active())
+					{
+						// Certificate dates did not match the RTC: request the server time.
+						// The normal frame gets "NT":1 (json_extraction.c), the CT reply sets the RTC.
+						gb_req_erp_time_f = 1;
+					}
 					break;
 				}
 				Print_Message("\nFailed to connect to server.");
@@ -501,9 +508,6 @@ static void Send_Data_Client_To_Server_Https(void)
 					else
 					__NOP();
 
-					Print_Message("\n\nServerCfg.auth_token:");
-					Print_Message(ServerCfg.auth_token);
-
 					// Headers are built in server_buffer, the body is sent from jsonBuffer.
 					if (Https_Client_Send_Request(&ep, host_hdr, ServerCfg.auth_token, jsonBuffer,
 					                              server_buffer, sizeof(server_buffer)) == 0)
@@ -516,8 +520,8 @@ static void Send_Data_Client_To_Server_Https(void)
 					}
 
 					#if 1
-					Print_Message("\n========== Sending final buffer ===========\n");
-					Print_Message(server_buffer);
+					// Body only: server_buffer holds the headers, including "Authorization: token ...".
+					Print_Message("\n========== Sending final buffer (body) ===========\n");
 					Print_Message(jsonBuffer);
 					#endif
 

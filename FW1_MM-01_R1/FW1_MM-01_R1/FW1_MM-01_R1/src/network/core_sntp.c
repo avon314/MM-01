@@ -32,6 +32,7 @@
 #include "memory_storage.h"
 #include "ext_eeprom_1.h"
 #include "mm_app.h"
+#include "tls_client.h"			/* tls_client_date_recovery_rearm() */
 
 #define SNTP_PORT              123
 //#define SNTP_SERVER_IP         "ntp.mobatime.ru"  // or your preferred SNTP server
@@ -521,6 +522,7 @@ void convert_unix_to_ist(uint32_t unix_time)
 
 	// Write time (HH:MM:SS) to RTC
 	Write_Time_hhMMss_To_DS1339A(hour, minute, second);
+	tls_client_date_recovery_rearm();	// RTC set by SNTP: allow a certificate-date time recovery again
 
 	/***** END OF RTC SYNC BLOCK *****/
 }
